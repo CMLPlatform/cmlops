@@ -155,9 +155,11 @@ healthcheck.
 1. In the Cloudflare dashboard (My Profile, API Tokens, Create Custom Token), make a token scoped
    to the account and the zone, with: Account, Cloudflare Tunnel, Edit; Account, Access: Apps and
    Policies, Edit; Zone, DNS, Edit.
+
 2. Open the zone's Overview page: the API box in the right sidebar lists the Zone ID and the
    Account ID. The Zero Trust dashboard's settings show the team name (`team_name`), the first
    part of `<team_name>.cloudflareaccess.com`.
+
 3. Fill in the variables (`set -a; . ./.env; set +a` puts `CMLOPS_STATE` in the shell):
 
    ```sh
@@ -190,8 +192,10 @@ connector picks up the new route on its own, since the tunnel is managed from Cl
 
 - MLflow has no login. Access is its only gate, so every hostname gets an Access application, and
   `tofu test` checks that.
+
 - Keep the services bound to 127.0.0.1. Then the local network cannot reach them directly, and
   the only way in from outside is through Access. `services` refuses anything else.
+
 - The tunnel token lets whoever holds it run a connector for this tunnel, and so serve its
   hostnames. It lives only in `$CMLOPS_STATE/tunnel-token` (mode 600, checked by `just setup`) and
   in the state file next to it. To rotate it, replace the tunnel and its token:
