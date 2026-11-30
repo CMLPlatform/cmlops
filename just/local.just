@@ -42,13 +42,27 @@ infra:
 
 # The tests in tests/; one that cannot run here (no Docker, not Linux) says SKIP and exits 77.
 # With CI set a skip fails the run, so CI cannot pass without running every test.
+# The tests share no state (each has its own scratch dir, port and Compose project), so they
+# run at once; each one's output prints in order once it ends.
 test:
     #!/usr/bin/env bash
     set -uo pipefail
+    logs=$(mktemp -d)
+    trap 'rm -rf "$logs"' EXIT
+    tests=(tests/test-*.sh) pids=()
+    # Background jobs ignore Ctrl-C; TERM still runs each test's EXIT trap, which cleans up.
+    trap 'kill "${pids[@]}" 2>/dev/null; exit 130' INT TERM
+    for t in "${tests[@]}"; do
+      bash "$t" >"$logs/${t##*/}" 2>&1 &
+      pids+=($!)
+    done
     rc=0 ran=() skipped=() failed=()
-    for t in tests/test-*.sh; do
-      bash "$t"
-      case $? in
+    for i in "${!tests[@]}"; do
+      t=${tests[$i]}
+      wait "${pids[$i]}"
+      code=$?
+      cat "$logs/${t##*/}"
+      case $code in
         0) ran+=("$t") ;;
         77) skipped+=("$t") && [ -z "${CI:-}" ] || rc=1 ;;
         *) failed+=("$t") && rc=1 ;;
