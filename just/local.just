@@ -46,12 +46,26 @@ infra:
 # run at once; each one's output prints in order once it ends.
 test:
     #!/usr/bin/env bash
-    set -uo pipefail
-    logs=$(mktemp -d)
+    set -muo pipefail
+    logs=$(mktemp -d) || exit 1
     trap 'rm -rf "$logs"' EXIT
     tests=(tests/test-*.sh) pids=()
-    # Background jobs ignore Ctrl-C; TERM still runs each test's EXIT trap, which cleans up.
-    trap 'kill "${pids[@]}" 2>/dev/null; exit 130' INT TERM
+    cancel_tests() {
+      trap '' INT TERM
+      local active pid
+      # Job control gives each test a process group, including any foreground commands.
+      active=$(jobs -p)
+      for pid in $active; do
+        kill -TERM -- "-$pid" 2>/dev/null || true
+      done
+      for pid in $active; do
+        wait "$pid" || true
+        # An interrupted wait can return while the test is still running its EXIT trap.
+        while kill -0 "$pid" 2>/dev/null; do sleep 0.05; done
+      done
+      exit 130
+    }
+    trap cancel_tests INT TERM
     for t in "${tests[@]}"; do
       bash "$t" >"$logs/${t##*/}" 2>&1 &
       pids+=($!)

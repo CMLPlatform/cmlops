@@ -12,7 +12,8 @@ scratch_dir
 cmlops=$REPO_ROOT/bin/cmlops
 mkdir -p "$SCRATCH/www/v1"
 echo '{"data": [{"id": "m"}]}' >"$SCRATCH/www/v1/models"
-port=$((20000 + RANDOM % 20000))
+# MLflow uses 20000–39999 in the parallel test suite.
+port=$((10000 + RANDOM % 10000))
 
 # The fake: `up` serves www/ on CMLOPS_SERVE_PORT unless FAKE_DEAD is set, `ps` lists it while it
 # lives, `logs -f` follows until stopped, `down` stops it; every call is logged with the project and model.
