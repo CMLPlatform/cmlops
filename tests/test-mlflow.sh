@@ -3,8 +3,8 @@
 # port: `just setup` creates the store, the container turns healthy, /health answers on a port
 # published on 127.0.0.1 only, only the configured public host gets past the Host-header check
 # (another gets a 4xx), a run with an artifact logged over HTTP reads back through the server,
-# the artifact lands in the store owned by the user, the restart policy is unless-stopped, and
-# down removes it. Without a running Docker it skips.
+# the artifact lands in the store owned by the user, the restart policy is unless-stopped,
+# bin/mlflow-restore-test restores the store, and down removes it. Without a running Docker it skips.
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -60,6 +60,10 @@ art=$(echo "$SCRATCH"/store/artifacts/1/*/artifacts/a.txt)
 # shellcheck disable=SC2016 # a Go template, not a shell expansion
 host_ip=$(docker inspect -f '{{(index (index .NetworkSettings.Ports "5000/tcp") 0).HostIp}}' "$project-mlflow-1")
 [[ $host_ip == 127.0.0.1 ]] || fail "MLflow is published on '$host_ip', not 127.0.0.1"
+
+# The restore test restores this store: one run, and the scratch and Default experiments.
+out=$(CMLOPS_RESTORE_HC_URL='' "$REPO_ROOT/bin/mlflow-restore-test" 2>&1) || fail "the restore test failed: $out"
+[[ $out == *"snapshot: 1, 2;"*"OK: the MLflow store restores" ]] || fail "the restore test said '$out'"
 
 "${dc[@]}" down >/dev/null 2>&1 || fail "down failed"
 ! curl -s --max-time 2 "$url/health" >/dev/null || fail "the server still answers after down"

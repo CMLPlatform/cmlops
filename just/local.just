@@ -104,3 +104,23 @@ token:
     just tofu output -raw tunnel_token >"$token.tmp"
     mv "$token.tmp" "$token"
     echo "wrote $token; restart the connector with 'docker compose up -d --force-recreate cloudflared' if it runs"
+
+# The MLflow store's restore test (bin/mlflow-restore-test) through the cpu gate: a snapshot of
+# mlflow.db, opened in a throwaway server, must hold the live server's runs and experiments.
+mlflow-restore-test:
+    bin/cmlops gate cpu -- bin/mlflow-restore-test
+
+# Install the restore test as a weekly systemd user timer for this checkout. Safe to rerun;
+# `systemctl --user list-timers cmlops-restore-test.timer` shows the next run.
+restore-timer:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+    mkdir -p "$dir"
+    printf '%s\n' '[Unit]' 'Description=cmlops: restore test of the MLflow store' '' '[Service]' 'Type=oneshot' \
+      "WorkingDirectory={{ justfile_directory() }}" "ExecStart=$(command -v just) mlflow-restore-test" >"$dir/cmlops-restore-test.service"
+    # Persistent catches a run the host was off for; the gate makes it wait out a timing run.
+    printf '%s\n' '[Unit]' 'Description=Weekly cmlops MLflow restore test' '' '[Timer]' 'OnCalendar=Sun 04:00' \
+      'Persistent=true' 'RandomizedDelaySec=30m' '' '[Install]' 'WantedBy=timers.target' >"$dir/cmlops-restore-test.timer"
+    systemctl --user daemon-reload
+    systemctl --user enable --now cmlops-restore-test.timer
