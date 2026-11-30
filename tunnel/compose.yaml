@@ -5,7 +5,7 @@
 # The image is pinned by tag and digest. To upgrade, change both and run `docker compose up -d` again.
 services:
   cloudflared:
-    image: cloudflare/cloudflared:2026.11.1@sha256:e613aadbc2d9511785d2e67a86b0c8ac18dd63a3f9af0d06faf04cbfdcb35f2d
+    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
     # The host user, not the image's 65532: a file secret keeps the host file's owner and mode,
     # and the token file is 600.
     user: ${CMLOPS_UID:?set CMLOPS_UID in .env (id -u)}:${CMLOPS_GID:?set CMLOPS_GID in .env (id -g)}
