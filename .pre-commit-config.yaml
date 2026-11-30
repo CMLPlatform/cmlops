@@ -1,11 +1,11 @@
 # Run with prek, a drop-in pre-commit replacement: prek install && prek run -a
 #
-# Python projects get prek from `uv tool install prek`. TypeScript-only projects
-# get it from the @j178/prek devDependency. Revs are commit SHAs, since tags are
+# The README says how to install prek. Revs are commit SHAs, since tags are
 # mutable; the dependency bot moves each SHA and its `# frozen:` tag together.
 
 # `prek install` sets up each of these: the commit message is checked as you commit.
 default_install_hook_types: [pre-commit, commit-msg, pre-push]
+# Licence texts are verbatim; keep other checks, including the secret scan, enabled.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
@@ -13,13 +13,30 @@ repos:
       - id: check-added-large-files
       - id: check-merge-conflict
       - id: check-yaml
-        # pnpm writes its own version into the lockfile as a second YAML document.
-        exclude: (^|/)pnpm-lock\.yaml$
       - id: end-of-file-fixer
+        exclude: ^LICENSES/
       - id: mixed-line-ending
+        exclude: ^LICENSES/
       - id: trailing-whitespace
+        exclude: ^LICENSES/
       # Not gated to python: .rumdl.toml ships to every stack.
       - id: check-toml
+
+  # A copier update that cannot merge a file leaves conflict markers or a .rej file: neither may reach main.
+  - repo: local
+    hooks:
+      - id: copier-update-conflict
+        name: a copier update left conflict markers
+        # \r? for a CRLF file, where Copier writes CRLF markers. A .rej file is the other hook's.
+        entry: '^(<<<<<<< before updating|>>>>>>> after updating)\r?$'
+        language: pygrep
+        types: [text]
+        exclude: '\.rej$'
+      - id: copier-update-rej
+        name: a copier update left a .rej file (resolve its hunks in the file next to it, then delete it)
+        entry: delete this file once its hunks are resolved
+        language: fail
+        files: '\.rej$'
 
   # Commit messages follow committed.toml: Conventional Commits, imperative, no period.
   - repo: https://github.com/crate-ci/committed
@@ -30,7 +47,7 @@ repos:
         entry: sh -c 'test -f "$(git rev-parse --git-path MERGE_HEAD)" || exec committed "$@"' --
 
   # Refuse an unsigned commit before the dco workflow sees it: that checks fork pull requests,
-  # and every pull request with openssf_badge=silver. Merge commits are skipped, as there.
+  # and every pull request with level=community. Merge commits are skipped, as there.
   - repo: local
     hooks:
       - id: dco-signoff
@@ -58,12 +75,17 @@ repos:
     rev: 21ca5323a9c87ee37a434e0ca908efc0a89daa07 # frozen: v0.21.0
     hooks:
       - id: yamlfmt
-        exclude: (^|/)pnpm-lock\.yaml$
 
   - repo: https://github.com/adrienverge/yamllint
     rev: cba56bcde1fdd01c1deb3f945e69764c291a6530 # frozen: v1.38.0
     hooks:
       - id: yamllint
+
+  # Workflow scripts need their own check; jactionlint checks only inline run blocks.
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: a6564f5d57444e123433a5c9af733e3975c77229 # frozen: v0.11.0.1-1
+    hooks:
+      - id: shellcheck
 
   # gitleaks' successor from the same authors. gitleaks takes security fixes only.
   - repo: https://github.com/betterleaks/betterleaks
@@ -99,8 +121,11 @@ repos:
     hooks:
       - id: typos
         # Copier writes the template's commit id here, and a hex id can spell a word
-        # typos rejects.
-        exclude: ^\.copier-answers\.yml$
+        # typos rejects. typos knows English only, so it would rewrite valid words in
+        # translation catalogs: gettext .po files and anything in a locales/ directory.
+        # List other files with text in other languages under [files] extend-exclude in
+        # _typos.toml.
+        exclude: ^LICENSES/|^\.copier-answers\.yml$|\.po$|(^|/)locales/
 
   # Dead relative links in Markdown and HTML. Offline, so a commit never waits on the
   # network: the weekly links.yml checks the web links. lychee's own hook installs its

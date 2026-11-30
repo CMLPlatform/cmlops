@@ -6,15 +6,14 @@
 ## Report a vulnerability
 
 Report it privately, through
-[a GitHub security advisory](https://github.com/CMLPlatform/cmlops/security/advisories/new).
-Don't open a public issue or pull request for it:
+[a GitHub security advisory](https://github.com/CMLPlatform/cmlops/security/advisories/new). Don't open a public issue or pull request for it:
 anyone can read those before there is a fix.
 
 Please include:
 
 - What the problem is and where it is: a file, a function or a dependency.
 - Steps to reproduce it, or a proof of concept.
-- The impact you expect, and the version you saw it in.
+- The impact you expect, and the release or commit you saw it in.
 
 I acknowledge a report within 14 days, then tell you whether I can reproduce it and when I
 expect a fix.

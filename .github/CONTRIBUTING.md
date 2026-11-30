@@ -8,7 +8,7 @@ report vulnerabilities as [SECURITY.md](SECURITY.md) describes, not in a public 
 
 Open an [issue](https://github.com/CMLPlatform/cmlops/issues) with the bug or
 feature form. For a bug, say what you did, what you expected and what happened, with the
-version you used. A question the README and docs don't answer is a gap in the docs: open
+release or commit you used. A question the README and docs don't answer is a gap in the docs: open
 a feature request for it.
 
 ## Scope and response
@@ -22,7 +22,7 @@ request outside what the project sets out to do is closed with a link to this se
 
 ## Set up and check
 
-[Development](../README.md#development) in the README installs the tools, the dependencies
+The [README](../README.md) says how to install the tools
 and the git hooks. `just check` runs the checks CI runs, and `just fmt` fixes and
 formats.
 
@@ -39,9 +39,9 @@ formats.
   `Revert "..."` title that GitHub's Revert button writes.
 - **The pull request body** has the shape of
   [the pull request template](pull_request_template.md): what it fixes and why, three or
-  four bullets, a `Tests:` line, and a `How I know it works:` line with the proof (the
-  command and its output, or a test that fails without the change). Add a `What to check:` line for
-  what only a person can judge.
+  four bullets, a `Tested:` line with the proof (the command and its result, or a test
+  that fails without the change), and a `Not checked:` line with what did not run and why,
+  and any design choice or security path that only a person can judge. "Nothing" is fine.
 - **The changelog** ([CHANGELOG.md](../CHANGELOG.md)) follows
   [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). Write each entry for
   the people who use the project, not as a commit subject. Mark breaking changes
@@ -50,7 +50,7 @@ formats.
 
 ## Make a release
 
-The maintainer runs `just release X.Y.Z`. [Publishing](https://github.com/simonvanlierde/project-templates/blob/main/docs/usage.md#publishing) has the steps and the one-time setup.
+The maintainer runs `just release X.Y.Z`. [Publishing](https://github.com/simonvanlierde/project-templates/blob/main/docs/setup.md#publishing) has the steps and the one-time setup.
 
 ## Sign off your commits
 

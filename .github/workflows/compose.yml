@@ -33,6 +33,7 @@ jobs:
       - uses: taiki-e/install-action@c509219cf42fba86913069efd0ade2458c59337b # v2.90.1
         with:
           tool: just@1.59.0
+          fallback: none
       # just/local.just adds the secrets, hygiene, infra and test checks. GitHub sets CI, so a
       # skipped test fails the run.
       - run: just check

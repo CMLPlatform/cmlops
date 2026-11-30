@@ -54,16 +54,16 @@ gate() {
   wait=''
   while [ $# -gt 0 ]; do
     case $1 in
-      --wait)
-        [[ ${2:-} =~ ^[0-9]+$ ]] || usage
-        wait=$2
-        shift 2
-        ;;
-      --)
-        shift
-        break
-        ;;
-      *) usage ;;
+    --wait)
+      [[ ${2:-} =~ ^[0-9]+$ ]] || usage
+      wait=$2
+      shift 2
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *) usage ;;
     esac
   done
   [ $# -gt 0 ] || usage
@@ -88,22 +88,22 @@ gate() {
   local main=1 cpus=${CMLOPS_GATE_CPUS:-16-23}
   parent_quiet='' parent_cpus=''
   case $mode in
-    quiet)
-      if held CMLOPS_GATE_QUIET; then
-        [ "$cpus" != "${CMLOPS_GATE_ACTIVE_CPUS:-$cpus}" ] || exec "$@"
-        parent_quiet=$CMLOPS_GATE_QUIET
-        parent_cpus=${CMLOPS_GATE_ACTIVE_CPUS:-$cpus}
-        main=''
-      elif held CMLOPS_GATE_CPU; then
-        echo "cmlops gate: quiet inside a cpu job would wait for itself" >&2
-        exit 2
-      fi
-      ;;
-    cpu) if held CMLOPS_GATE_QUIET || held CMLOPS_GATE_CPU; then exec "$@"; fi ;;
-    gpu)
-      if held CMLOPS_GATE_GPU; then exec "$@"; fi
-      main=
-      ;;
+  quiet)
+    if held CMLOPS_GATE_QUIET; then
+      [ "$cpus" != "${CMLOPS_GATE_ACTIVE_CPUS:-$cpus}" ] || exec "$@"
+      parent_quiet=$CMLOPS_GATE_QUIET
+      parent_cpus=${CMLOPS_GATE_ACTIVE_CPUS:-$cpus}
+      main=''
+    elif held CMLOPS_GATE_CPU; then
+      echo "cmlops gate: quiet inside a cpu job would wait for itself" >&2
+      exit 2
+    fi
+    ;;
+  cpu) if held CMLOPS_GATE_QUIET || held CMLOPS_GATE_CPU; then exec "$@"; fi ;;
+  gpu)
+    if held CMLOPS_GATE_GPU; then exec "$@"; fi
+    main=
+    ;;
   esac
 
   dir=${CMLOPS_GATE_DIR:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/cmlops-gate}
@@ -251,9 +251,9 @@ serve() {
 
 cmd=${1:-}
 case $cmd in
-  gate | serve)
-    shift
-    "$cmd" "$@"
-    ;;
-  *) usage ;;
+gate | serve)
+  shift
+  "$cmd" "$@"
+  ;;
+*) usage ;;
 esac
