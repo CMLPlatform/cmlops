@@ -43,6 +43,7 @@ url="https://github.com/${REPO}.git"
 ref="refs/heads/$branch"
 remote=$(git ls-remote --heads "$url" "$ref")
 read -r expected _ <<<"$remote"
+same_update=false
 if [ -n "$expected" ]; then
   # The new commit's parent is the checkout that the patch was built from.
   # Keep both sides fixed so default-branch changes cannot shift commits between pages.
@@ -55,10 +56,17 @@ if [ -n "$expected" ]; then
     echo "- \`$branch\` has commits from someone other than this workflow, so this run left it alone." >>"$GITHUB_STEP_SUMMARY"
     exit 0
   fi
+  # A new commit date alone should not rerun checks on an open update.
+  previous=$(gh api "repos/$REPO/git/commits/$expected" --jq '[.parents[].sha, .tree.sha] | join(" ")')
+  if [ "$previous" = "$(git show -s --format='%P %T' HEAD)" ]; then
+    same_update=true
+  fi
 fi
 
 # An empty expectation allows creation only if the branch is still absent.
-git -c core.hooksPath=/dev/null push "--force-with-lease=$ref:$expected" "$url" "$branch"
+if [ "$same_update" = false ]; then
+  git -c core.hooksPath=/dev/null push "--force-with-lease=$ref:$expected" "$url" "$branch"
+fi
 
 # With a .rej file left, the PR is a draft, which GitHub will not merge: Copier has already moved
 # _commit past those changes, so merging them unresolved would drop them for good.

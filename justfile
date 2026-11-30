@@ -126,9 +126,15 @@ repo-settings:
         gh api -X PUT "repos/{owner}/{repo}/environments/$1" \
             -F "deployment_branch_policy[protected_branches]=false" \
             -F "deployment_branch_policy[custom_branch_policies]=true" >/dev/null 2>"$err" || fail
-        policies=$(gh api "repos/{owner}/{repo}/environments/$1/deployment-branch-policies" --jq '.branch_policies[].name' 2>/dev/null || true)
-        if ! echo "$policies" | grep -qxF 'main'; then
-            gh api -X POST "repos/{owner}/{repo}/environments/$1/deployment-branch-policies" -f name="main" -f type="branch" >/dev/null 2>"$err" || fail
+        endpoint="repos/{owner}/{repo}/environments/$1/deployment-branch-policies"
+        policies=$(gh api --paginate "$endpoint" --jq '.branch_policies[] | [.type, .name] | @tsv' 2>"$err") || fail
+        if [ -z "$policies" ]; then
+            gh api -X POST "$endpoint" -f name="main" -f type="branch" >/dev/null 2>"$err" || fail
+            policies=$(gh api --paginate "$endpoint" --jq '.branch_policies[] | [.type, .name] | @tsv' 2>"$err") || fail
+        fi
+        if [ "$policies" != $'branch\tmain' ]; then
+            echo "error: $1 must have exactly one deployment policy, for the main branch" >&2
+            exit 1
         fi
     }
     # copier-update.yml's push job reads the update App's key from this environment, from main only.
