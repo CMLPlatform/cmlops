@@ -33,7 +33,6 @@ cleanup() {
 trap cleanup EXIT
 
 ping /start
-image=$("${dc[@]}" config --images mlflow)
 
 # counts URL: "<runs> <experiments>", deleted ones included, from a client in the server's image.
 counts() {
@@ -63,6 +62,10 @@ print(runs, len(exps))
 }
 
 run() {
+  image=$("${dc[@]}" config --images mlflow) || {
+    echo "error: docker compose config failed; is .env complete?"
+    return 1
+  }
   read -r before_runs before_exps < <(counts "$live") || {
     echo "error: the live server at $live did not answer"
     return 1
