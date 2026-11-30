@@ -17,8 +17,8 @@ hc=${CMLOPS_RESTORE_HC_URL:-}
 
 ping() { # ping [/fail|/start] [body file]
   [ -n "$hc" ] || return 0
-  curl -fsS -m 10 --retry 3 -o /dev/null ${2:+--data-binary "@$2"} "$hc${1:-}" ||
-    echo "warning: could not ping $hc${1:-}" >&2
+  curl -fs -m 10 --retry 3 -o /dev/null ${2:+--data-binary "@$2"} "$hc${1:-}" ||
+    echo "warning: Healthchecks ${1:-success} ping failed" >&2
 }
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/cmlops-restore.XXXXXX")
@@ -61,6 +61,11 @@ print(runs, len(exps))
 '
 }
 
+within_bounds() {
+  local value=$1 before=$2 after=$3
+  (((value >= before && value <= after) || (value >= after && value <= before)))
+}
+
 run() {
   image=$("${dc[@]}" config --images mlflow) || {
     echo "error: docker compose config failed; is .env complete?"
@@ -101,8 +106,8 @@ if ok != "ok":
   }
 
   echo "live before: $before_runs runs, $before_exps experiments; snapshot: $runs, $exps; live after: $after_runs, $after_exps"
-  # A run logged during the snapshot lands between the two live counts.
-  if ((runs < before_runs || runs > after_runs || exps < before_exps || exps > after_exps)); then
+  if ! within_bounds "$runs" "$before_runs" "$after_runs" ||
+    ! within_bounds "$exps" "$before_exps" "$after_exps"; then
     echo "error: the restored store does not match the live server"
     return 1
   fi
