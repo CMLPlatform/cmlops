@@ -37,10 +37,11 @@ updates:
     patterns: ["*"]
     cooldown: {default-days: 7}
 
-  # The images the compose files name, tag and digest together. The root compose.yaml only
-  # includes the others, and serve/compose.yaml is run per job, so each directory is listed.
+  # The images the Compose files name, tag and digest together: compose.yaml and the files
+  # its `include:` pulls in from a subdirectory.
+  # NOTE: one level deep; list a deeper directory here yourself.
   - package-ecosystem: docker-compose
-    directories: [/mlflow, /serve, /tunnel]
+    directories: [/, /*]
     schedule: {interval: weekly}
     cooldown: {default-days: 7}
     commit-message: {prefix: chore, include: scope}
