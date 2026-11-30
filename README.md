@@ -109,6 +109,13 @@ runs, which can copy a half-written file:
 docker compose exec mlflow python -c "import sqlite3; sqlite3.connect('/mlflow/mlflow.db').backup(sqlite3.connect('/mlflow/mlflow.db.bak'))"
 ```
 
+`just mlflow-restore-test` checks that such a copy restores: it snapshots `mlflow.db` the same way
+from a read-only mount, runs SQLite's integrity check on the copy, opens it in a throwaway server
+from `mlflow/compose.yaml` (so the same image runs the same schema migration), and compares its
+runs and experiments with the live server's. It runs through `cmlops gate cpu` and pings
+`CMLOPS_RESTORE_HC_URL` in `.env` when that is set: `/start`, then the check, or `/fail` with the
+log. `just restore-timer` installs it as a weekly systemd user timer (Sundays at 04:00).
+
 To upgrade MLflow, follow the comment at the top of `mlflow/compose.yaml`.
 
 ```sh
