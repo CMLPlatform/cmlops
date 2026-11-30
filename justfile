@@ -1,12 +1,7 @@
 # Task runner: https://just.systems. `just` lists the recipes, `just <name>` runs one.
 #
-# `import?` skips a recipe file you did not scaffold. Recipes are prefixed
-# (`py-`, `ts-`, `rs-`, `go-`) because imports share one namespace, except the few only
-# one kind has, such as `pipeline` or `up`.
-import? 'just/python.just'
-import? 'just/ts.just'
-import? 'just/rust.just'
-import? 'just/go.just'
+# Each stack's recipes are in just/, prefixed (`docker-`) because
+# imports share one namespace, except the few only one kind has, such as `pipeline` or `up`.
 import? 'just/docker.just'
 
 # List the recipes (what a bare `just` runs).
@@ -16,15 +11,16 @@ default:
 # The stack checks CI runs. `just hooks` runs the git hooks, which CI also runs.
 check:
     @just docker-check
-    @just local-check
+    @if just --show local-check >/dev/null 2>&1; then just local-check; fi
 
 # Fix and format every stack here, as each stack's `fmt` recipe does.
 fmt:
     @just docker-fmt
 
-# Run every git hook over the whole repo, not just staged files. The checks workflow skips
-# the hooks in its SKIP list, which the stack workflows run instead. Here they all run, so
-# this can fail where the checks workflow passes.
+# The checks workflow skips the hooks in its SKIP list, which the stack workflows run
+# instead. Here they all run, so this can fail where the checks workflow passes.
+
+# Run every git hook over the whole repo, not just staged files.
 hooks:
     prek run -a
 
@@ -32,7 +28,7 @@ hooks:
 release version:
     #!/usr/bin/env bash
     set -euo pipefail
-    version={{ version }}
+    version={{ quote(version) }}
     [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version: $version" >&2; exit 1; }
     tag=v$version
     repo=https://github.com/CMLPlatform/cmlops
@@ -41,6 +37,10 @@ release version:
     # changelog bigger than the pipe buffer.
     if git show origin/main:CHANGELOG.md | grep "^## \[$version\] - " >/dev/null; then
         .github/scripts/tag-release.sh "$version"
+        exit 0
+    fi
+    if grep "^## \[$version\] - " CHANGELOG.md >/dev/null; then
+        echo "Merge the release commit to main, then run: just release $version"
         exit 0
     fi
     prev=$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -1)
@@ -59,7 +59,7 @@ release version:
     git commit -s -m "chore: release $version" -- CHANGELOG.md
     echo "Merge this commit to main, then run: just release $version"
 
-# Protect the default branch (no deletion, no force-push, linear history, PRs squash-merged after the always-on checks pass and one approval) and the v* tags. Turn on private vulnerability reporting, CodeQL default setup and Dependabot alerts. Safe to rerun.
+# Protect the default branch (no deletion, no force-push, linear history, PRs squash-merged after the always-on checks pass and one approval) and the v* tags. Turn on secret scanning with push protection, private vulnerability reporting, CodeQL default setup and Dependabot alerts. Create the `copier-update` environment, used from `main` only. Safe to rerun.
 repo-settings:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -68,10 +68,18 @@ repo-settings:
     fail() {
         cat "$err" >&2
         grep -qE 'HTTP (403|404)' "$err" && echo "Rulesets on a private repo need a paid GitHub plan (or the repo does not exist, or you lack admin rights)." >&2
+        grep -qE 'HTTP (403|404)' "$err" && echo "On that plan an environment cannot limit branches either, so a workflow on any branch could read the update App's key. Use an App for this repo alone, or none: https://github.com/simonvanlierde/project-templates/blob/main/docs/updates.md#the-update-app" >&2
         exit 1
     }
     # Merge-method switches live on the repo itself; the ruleset also limits the PR button.
     gh api -X PATCH repos/{owner}/{repo} -F allow_squash_merge=true -F allow_merge_commit=false -F allow_rebase_merge=false -F delete_branch_on_merge=true -F web_commit_signoff_required=true >/dev/null 2>"$err" || fail
+    # Push protection refuses a push that holds a known secret format, before it reaches the repo.
+    # A private repo without Secret Protection refuses this, so it warns instead of failing.
+    if gh api -X PATCH repos/{owner}/{repo} -f 'security_and_analysis[secret_scanning][status]=enabled' -f 'security_and_analysis[secret_scanning_push_protection][status]=enabled' >/dev/null 2>"$err"; then
+        echo "Turned on secret scanning and push protection."
+    else
+        echo "Warning: secret scanning could not be turned on (a private repo needs Secret Protection): $(cat "$err")" >&2
+    fi
     # Adopt an existing ruleset by name, else one with the same target that protects the same
     # refs as the file, updating it in place. The list has no conditions, so each candidate is read.
     for name in main main-checks tags; do
@@ -110,13 +118,32 @@ repo-settings:
     else
         echo "Warning: CodeQL default setup could not be turned on, so code scanning stays off: $(cat "$err")" >&2
     fi
-    # Dependabot alerts let Renovate open security PRs and turn on the dependency graph.
+    # Dependabot alerts let Dependabot open security PRs and turn on the dependency graph.
     gh api -X PUT repos/{owner}/{repo}/vulnerability-alerts >/dev/null 2>"$err" || fail
     echo "Turned on Dependabot alerts."
-
-# Set the GitHub About box from your answers: description and a topic per stack. Adds topics, never removes yours. Safe to rerun.
+    # An environment that only main may deploy from, with no reviewer.
+    main_only_env() {
+        gh api -X PUT "repos/{owner}/{repo}/environments/$1" \
+            -F "deployment_branch_policy[protected_branches]=false" \
+            -F "deployment_branch_policy[custom_branch_policies]=true" >/dev/null 2>"$err" || fail
+        endpoint="repos/{owner}/{repo}/environments/$1/deployment-branch-policies"
+        policies=$(gh api --paginate "$endpoint" --jq '.branch_policies[] | [.type, .name] | @tsv' 2>"$err") || fail
+        if [ -z "$policies" ]; then
+            gh api -X POST "$endpoint" -f name="main" -f type="branch" >/dev/null 2>"$err" || fail
+            policies=$(gh api --paginate "$endpoint" --jq '.branch_policies[] | [.type, .name] | @tsv' 2>"$err") || fail
+        fi
+        if [ "$policies" != $'branch\tmain' ]; then
+            echo "error: $1 must have exactly one deployment policy, for the main branch" >&2
+            exit 1
+        fi
+    }
+    # copier-update.yml's push job reads the update App's key from this environment, from main only.
+    main_only_env copier-update
+    echo "Configured environment 'copier-update'. For template updates that change workflows, add the update App: https://github.com/simonvanlierde/project-templates/blob/main/docs/updates.md#the-update-app"
+# Set the GitHub About description and topics from your answers. Keeps existing topics.
 repo-about:
     gh repo edit --description 'The ML stack of a single GPU node at CML: a GPU queue, model serving behind a standard chat-completions HTTP API, one MLflow tracking server, and a Cloudflare tunnel behind Access.' --add-topic docker
 
-# A repo's own recipes that copier updates never touch:
+# A repo's own recipes that copier updates never touch. A `local-check` recipe there runs
+# at the end of `just check`.
 import? 'just/local.just'

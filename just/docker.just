@@ -6,9 +6,9 @@ shfmt := "mvdan/shfmt:v3.12.0@sha256:307d265ffd25ce832899ae17c93ed5062fc3375c514
 up:
     docker compose up -d --wait
 
-# Stop it and remove the containers.
+# Stop it and remove the containers, including those of a Compose file dropped from COMPOSE_FILE.
 down:
-    docker compose down
+    docker compose down --remove-orphans
 
 # Follow the service logs.
 logs:
@@ -20,23 +20,28 @@ _shell-files:
     set -euo pipefail
     git ls-files -z | while IFS= read -r -d '' f; do
         [ -f "$f" ] || continue
+        # A file marked linguist-vendored in .gitattributes is another project's, in its style.
+        case $(git check-attr linguist-vendored -- "$f") in *': set' | *': true') continue ;; esac
         case $f in *.sh) printf '%s\0' "$f"; continue ;; esac
-        if head -n1 "$f" | grep -qE '^#!.*/(env +)?(ba|da|k)?sh( |$)'; then printf '%s\0' "$f"; fi
+        if head -n1 "$f" | grep -qE '^#!.*/(env +(-S +)?)?(bash|dash|ksh|sh)( |$)'; then printf '%s\0' "$f"; fi
     done
 
-# Validate compose.yaml, then shellcheck and shfmt-check every shell script (needs Docker).
-# The linters run from the pinned images above.
+# Needs Docker. The linters run from the pinned images above.
+
+# Validate the Compose file (Compose's default lookup, or COMPOSE_FILE), then shellcheck and shfmt-check every shell script.
 docker-check:
     #!/usr/bin/env bash
     set -euo pipefail
-    # CI has no .env, and compose.yaml requires its settings: check it with the example ones.
+    # Outside a git repo the file list would be empty and the lint would pass.
+    git rev-parse --git-dir >/dev/null
+    # CI has no .env, and a `${VAR:?}` in a Compose file fails without it: check with the example values.
     docker compose --env-file .env.example config -q
     files=()
     while IFS= read -r -d '' f; do files+=("$f"); done < <("{{just_executable()}}" --quiet _shell-files)
     if [ ${#files[@]} -gt 0 ]; then
         run=(docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src:ro" -w /src)
         "${run[@]}" {{shellcheck}} "${files[@]}"
-        "${run[@]}" {{shfmt}} -d -i 2 -ci "${files[@]}"
+        "${run[@]}" {{shfmt}} -d -i 2 "${files[@]}"
     fi
 
 # Format every shell script with shfmt, with the flags docker-check uses (needs Docker).
@@ -46,5 +51,5 @@ docker-fmt:
     files=()
     while IFS= read -r -d '' f; do files+=("$f"); done < <("{{just_executable()}}" --quiet _shell-files)
     if [ ${#files[@]} -gt 0 ]; then
-        docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src {{shfmt}} -w -i 2 -ci "${files[@]}"
+        docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src {{shfmt}} -w -i 2 "${files[@]}"
     fi
