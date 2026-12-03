@@ -62,8 +62,17 @@ host_ip=$(docker inspect -f '{{(index (index .NetworkSettings.Ports "5000/tcp") 
 [[ $host_ip == 127.0.0.1 ]] || fail "MLflow is published on '$host_ip', not 127.0.0.1"
 
 # The restore test restores this store: one run, and the scratch and Default experiments.
-out=$(CMLOPS_RESTORE_HC_URL='' "$REPO_ROOT/bin/mlflow-restore-test" 2>&1) || fail "the restore test failed: $out"
+out=$(cd "$REPO_ROOT" && just mlflow-restore-test 2>&1) || fail "the restore test failed: $out"
 [[ $out == *"snapshot: 1, 2;"*"OK: the MLflow store restores" ]] || fail "the restore test said '$out'"
+
+# A corrupt input must fail without modifying the running test server's store.
+mkdir "$SCRATCH/corrupt"
+printf 'not a database\n' >"$SCRATCH/corrupt/mlflow.db"
+if out=$(cd "$REPO_ROOT" && CMLOPS_MLFLOW_STORE="$SCRATCH/corrupt" just mlflow-restore-test 2>&1); then
+  fail "the restore test accepted a corrupt database"
+fi
+[[ $out == *"file is not a database"* && $out == *"failed or is corrupt"* ]] ||
+  fail "the corrupt database check said '$out'"
 
 "${dc[@]}" down >/dev/null 2>&1 || fail "down failed"
 ! curl -s --max-time 2 "$url/health" >/dev/null || fail "the server still answers after down"

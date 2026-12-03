@@ -1,6 +1,4 @@
-# Every long-running service on the node. After `just setup`, deploy with
-# `docker compose up -d --wait` from this directory. Model servers are per job (`cmlops serve`,
-# serve/compose.yaml) and stay out of it.
+# Start the tracking server and tunnel after `just setup`.
 name: cmlops
 
 include:

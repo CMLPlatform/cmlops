@@ -2,27 +2,17 @@
 # Restore test for the MLflow store: snapshot mlflow.db through SQLite's backup API, check the
 # snapshot's integrity, open it in a throwaway MLflow server from mlflow/compose.yaml (the same
 # image, so the same schema migration as the live server), and compare its run and experiment
-# counts with the live server's, read before and after the snapshot. Pings a Healthchecks check
-# when CMLOPS_RESTORE_HC_URL is set: /start, then the check itself or /fail with the log.
+# counts with the live server's, read before and after the snapshot.
 #
 # Settings (from .env through `just mlflow-restore-test`): CMLOPS_MLFLOW_STORE, CMLOPS_UID,
-# CMLOPS_GID, CMLOPS_MLFLOW_HOST, CMLOPS_MLFLOW_PORT (the live server, default 5000) and
-# CMLOPS_RESTORE_HC_URL (optional). Exits 0 when the restore matches, 1 otherwise.
+# CMLOPS_GID, CMLOPS_MLFLOW_HOST, and CMLOPS_MLFLOW_PORT (default 5000).
 set -euo pipefail
 
 root=$(cd "$(dirname "$(realpath -- "$0")")/.." && pwd)
 store=${CMLOPS_MLFLOW_STORE:?set CMLOPS_MLFLOW_STORE}
 live=http://127.0.0.1:${CMLOPS_MLFLOW_PORT:-5000}
-hc=${CMLOPS_RESTORE_HC_URL:-}
-
-ping() { # ping [/fail|/start] [body file]
-  [ -n "$hc" ] || return 0
-  curl -fs -m 10 --retry 3 -o /dev/null ${2:+--data-binary "@$2"} "$hc${1:-}" ||
-    echo "warning: Healthchecks ${1:-success} ping failed" >&2
-}
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/cmlops-restore.XXXXXX")
-log=$scratch/log
 project=tmp-restore-$$
 port=$((20000 + RANDOM % 20000))
 dc=(docker compose --project-directory "$root" -p "$project")
@@ -31,8 +21,6 @@ cleanup() {
   rm -rf "$scratch"
 }
 trap cleanup EXIT
-
-ping /start
 
 # counts URL: "<runs> <experiments>", deleted ones included, from a client in the server's image.
 counts() {
@@ -114,11 +102,4 @@ if ok != "ok":
   echo "OK: the MLflow store restores"
 }
 
-if run >"$log" 2>&1; then
-  cat "$log"
-  ping "" "$log"
-else
-  cat "$log" >&2
-  ping /fail "$log"
-  exit 1
-fi
+run
