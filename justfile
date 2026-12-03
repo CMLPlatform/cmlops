@@ -142,7 +142,7 @@ repo-settings:
     echo "Configured environment 'copier-update'. For template updates that change workflows, add the update App: https://github.com/simonvanlierde/project-templates/blob/main/docs/updates.md#the-update-app"
 # Set the GitHub About description and topics from your answers. Keeps existing topics.
 repo-about:
-    gh repo edit --description 'The ML stack of a single GPU node at CML: a GPU queue, model serving behind a standard chat-completions HTTP API, one MLflow tracking server, and a Cloudflare tunnel behind Access.' --add-topic docker
+    gh repo edit --description 'Infrastructure for shared ML work at CML, starting with MLflow and Cloudflare Access.' --add-topic docker
 
 # A repo's own recipes that copier updates never touch. A `local-check` recipe there runs
 # at the end of `just check`.

@@ -9,9 +9,11 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- `just mlflow-restore-test` checks that a snapshot of `mlflow.db` opens in a throwaway MLflow
-  server with the live server's runs and experiments, and pings a Healthchecks URL when
-  `CMLOPS_RESTORE_HC_URL` is set. `just restore-timer` runs it weekly as a systemd user timer.
-  Compose configuration errors trigger a failure ping, and ping warnings omit the URL.
+- `just mlflow-restore-test` checks a live database snapshot on demand without a scheduler or
+  notification service. See the [MLflow documentation](README.md#mlflow) for its scope.
+
+### Removed
+
+- The per-job model launcher and host job controls. This repository deploys shared services.
 
 [Unreleased]: https://github.com/CMLPlatform/cmlops/commits/HEAD

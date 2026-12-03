@@ -1,37 +1,28 @@
 # cmlops
 
-The ML stack of a single GPU node at CML: a GPU queue, model serving behind a standard
-chat-completions HTTP API, one MLflow tracking server, and a Cloudflare tunnel behind Access.
+Infrastructure for shared ML work at CML. The current stack deploys an MLflow tracking server
+and serves it through a Cloudflare tunnel behind Access.
 
-| Path           | What it is                                                                       |
-| -------------- | -------------------------------------------------------------------------------- |
-| `bin/cmlops`   | The one command on PATH: `cmlops gate` and `cmlops serve`                        |
-| `compose.yaml` | Every long-running service: it includes `mlflow/` and `tunnel/`                  |
-| `mlflow/`      | The MLflow tracking server                                                       |
-| `tunnel/`      | The Cloudflare tunnel connector                                                  |
-| `infra/`       | OpenTofu: the tunnel, its DNS records and Access                                 |
-| `serve/`       | The model servers `cmlops serve` starts per job, outside the root `compose.yaml` |
-| `tests/`       | Shell tests, run by `just check`                                                 |
-| `justfile`     | `just check` and the template's recipes; `just/local.just` has `setup`, `tofu`, `token` |
-| `.env.example` | The settings Docker Compose and `just` read, to copy to `.env`                   |
-| `.github/`     | CI (the compose workflow runs `just check`, the checks workflow the git hooks) and Dependabot |
+| Path | What it is |
+| --- | --- |
+| `compose.yaml` | Starts MLflow and the tunnel connector |
+| `mlflow/` | MLflow tracking server |
+| `tunnel/` | Cloudflare tunnel connector |
+| `infra/` | OpenTofu configuration for the tunnel, DNS, and Access |
+| `bin/mlflow-restore-test` | On-demand check of a live database snapshot |
+| `tests/` | Shell tests run by `just check` |
+| `.env.example` | Example settings for Docker Compose and `just` |
 
 ## Deploying
 
-The node runs the stack from a clone of this repo. Nothing else on the host needs to know it
-exists beyond `bin/cmlops` on PATH and the tracking URI its users set.
-
-The host needs Docker Engine with the Compose plugin 2.20 or later (for `include` and the
-healthchecks' `start_interval`), `just`, OpenTofu (`just tofu` runs it on the host; only the
-`just infra` check uses a container), `flock`, `curl` and bash 4 or later. `cmlops serve` also
-needs the NVIDIA driver and the NVIDIA Container Toolkit.
+The host needs Docker Engine with the Compose plugin 2.20 or later, `just`, OpenTofu, `curl`,
+and Bash 4 or later. `just tofu` runs on the host. `just infra` uses a container.
 
 1. `cp .env.example .env` and fill it in. Docker Compose and `just` both read it.
 2. Set up the tunnel once (below), so `$CMLOPS_STATE/tunnel-token` exists.
 3. `just setup` creates the MLflow store and the state dir as you, and checks the token file.
 4. `docker compose up -d --wait`. The services come back on their own after a crash or a reboot,
    until `docker compose down`.
-5. `ln -s "$PWD/bin/cmlops" ~/.local/bin/cmlops`, or into any other directory on PATH.
 
 To run MLflow before the tunnel exists, skip step 2: `just setup` then creates the dirs, says
 there is no token yet and exits 0, and `docker compose up -d --wait mlflow` starts MLflow alone.
@@ -41,59 +32,20 @@ Run `just setup` and the full `docker compose up -d --wait` once the token is th
 
 To take over a node that already runs MLflow and a tunnel from elsewhere:
 
-1. Stop whatever holds the MLflow port, and any connector that runs for the same tunnel.
-2. Point `CMLOPS_STATE` at the existing state dir, or move `terraform.tfstate`, `terraform.tfvars`
-   and `tunnel-token` into it.
-3. Run `just tofu init -reconfigure`, then `just tofu plan`. The plan must show no changes before
-   any apply: an apply against empty state creates a second tunnel and DNS records that clash
-   with the existing ones. If the old setup published other hostnames, list them in `services` in
-   `terraform.tfvars` before the first plan, or the plan will delete them. A `terraform.tfvars`
-   from before `team_name` existed needs that line added too.
-4. Keep the existing store path in `CMLOPS_MLFLOW_STORE`.
-5. Then `just setup` and `docker compose up -d --wait`.
+1. Set `CMLOPS_MLFLOW_STORE` to the existing store. Set `CMLOPS_STATE` to the existing
+   tunnel state directory. Keep the existing Compose definitions for rollback.
+2. Run `just tofu init -reconfigure`, then review `just tofu plan` from the existing state.
+   Stop if the plan shows creates, deletes, replacements, or unexpected updates.
+   Preserve existing hostnames in `services` in `terraform.tfvars`. Set `team_name` if
+   the existing variables file doesn't have it.
+3. Back up the database. Stop the old MLflow server and connector before starting the new ones.
+4. Run `just setup` and `docker compose up -d --wait`. Verify local health and access
+   through the existing URL. If verification fails, stop the new services before restarting
+   the old ones.
 
 Every service binds to 127.0.0.1 only; the tunnel with Access is the only way in from outside.
 The service images in the compose files are pinned by tag and digest, and Dependabot bumps them;
 the tool images in the justfile are pinned the same way and bumped by hand.
-
-## Gate
-
-`cmlops gate quiet|gpu|cpu [--wait SECONDS] -- CMD...` runs CMD under a lock shared by all of one user's jobs on the host:
-
-- `quiet` is a timing run: it waits until no cpu or quiet job runs, and keeps new ones out.
-- `cpu` is heavy work that is not timed. It runs beside other cpu and gpu jobs and waits while a
-  quiet job runs.
-- `gpu` is one GPU job at a time, beside any quiet or cpu job.
-
-A gate inside a gate runs at once rather than waiting for itself, except quiet inside cpu, which
-exits 2, and a gpu gate inside another gate, which still waits for the GPU lock. `--wait` gives up
-with exit 75. While a quiet gate holds, an optional host helper can pin CPU clocks and move other
-work off the timed CPUs: `CMLOPS_GATE_HELPER` names it, and `CMLOPS_GATE_CPUS` sets the timed CPUs.
-The comment above `gate()` in `bin/cmlops` has the details.
-
-## Serve
-
-`cmlops serve vllm|llama MODEL NAME [-- CMD...]` serves a local model behind a chat-completions
-API for the length of one command:
-
-```sh
-cmlops serve vllm ~/.cache/huggingface/hub/models--Qwen--Qwen3.5-9B/snapshots/<rev> qwen3.5-9b \
-  -- python label.py   # label.py reads CMLOPS_SERVE_URL and CMLOPS_SERVE_NAME
-CMLOPS_SERVE_MODELS=/srv/models CMLOPS_SERVE_ARGS='--n-cpu-moe 20' \
-  cmlops serve llama /srv/models/lfm2.5-24b-a2b-q4_k_m.gguf lfm -- ...
-```
-
-MODEL is an absolute path under `CMLOPS_SERVE_HF` (default `~/.cache/huggingface`) or
-`CMLOPS_SERVE_MODELS` (default `serve/models` in this clone, which git ignores): only those two
-are mounted.
-
-It goes through `cmlops gate gpu`, starts the engine from `serve/compose.yaml` under a throwaway
-`tmp-serve-<pid>` project, waits until `/v1/models` answers, and runs CMD with `CMLOPS_SERVE_URL`,
-`CMLOPS_SERVE_NAME` and `CMLOPS_SERVE_IMAGE` (the pinned image, for a run's record) set. The
-server is removed on any exit, and CMD's exit code is serve's. Without CMD the server stays up
-until serve is stopped; the URL is printed on stderr. No server runs all the time: an
-idle one would hold the GPU's memory outside the gate. The comment above `serve()` lists the
-settings.
 
 ## MLflow
 
@@ -109,12 +61,11 @@ runs, which can copy a half-written file:
 docker compose exec mlflow python -c "import sqlite3; sqlite3.connect('/mlflow/mlflow.db').backup(sqlite3.connect('/mlflow/mlflow.db.bak'))"
 ```
 
-`just mlflow-restore-test` checks that such a copy restores: it snapshots `mlflow.db` the same way
-from a read-only mount, runs SQLite's integrity check on the copy, opens it in a throwaway server
-from `mlflow/compose.yaml` (so the same image runs the same schema migration), and compares its
-runs and experiments with the live server's. It runs through `cmlops gate cpu` and pings
-`CMLOPS_RESTORE_HC_URL` in `.env` when that is set: `/start`, then the check, or `/fail` with the
-log. `just restore-timer` installs it as a weekly systemd user timer (Sundays at 04:00).
+`just mlflow-restore-test` checks a fresh database snapshot on demand. It takes the snapshot
+from a read-only mount and checks SQLite integrity. A temporary MLflow server uses the same
+image as the deployed stack. The check compares the snapshot's run and experiment counts with
+the live server's. It does not read an existing backup or restore artifacts. Test recovery
+of the off-host database and artifacts separately.
 
 To upgrade MLflow, follow the comment at the top of `mlflow/compose.yaml`.
 

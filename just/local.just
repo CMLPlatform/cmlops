@@ -6,9 +6,8 @@ set dotenv-load
 gitleaks := "zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
 tofu := "ghcr.io/opentofu/opentofu:1.12.3@sha256:a0766d12f07b43e66f2ed40d7a8babe97d581d20339c68ad0ab561737af9a5b3"
 
-# The checks `just check` adds to the stack's: secrets in history, hygiene, the serve compose
-# file, infra/ and the tests.
-local-check: secrets hygiene compose-config infra test
+# Checks in addition to the Compose and shell checks in the justfile.
+local-check: secrets hygiene infra test
 
 # gitleaks over the whole git history (the betterleaks hook sees only staged changes). CI
 # checks out the full history for it: a shallow clone would pass vacuously. The git dir is
@@ -30,10 +29,6 @@ hygiene:
     if git grep -nE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}' |
       grep -vE '@(users\.noreply\.github\.com|example\.(org|com|net))|info@r9lab\.io'; then bad=1; fi
     [ "$bad" = 0 ] || { echo "error: home paths or email addresses in tracked files (above)" >&2; exit 1; }
-
-# The per-job serve compose file parses with every profile (docker-check covers compose.yaml).
-compose-config:
-    CMLOPS_SERVE_MODEL=m CMLOPS_SERVE_NAME=n CMLOPS_SERVE_HF=/hf CMLOPS_SERVE_MODELS=/models docker compose -f serve/compose.yaml --profile vllm --profile llama config -q
 
 # infra/ is formatted, valid, and its plan tests pass on a mocked provider. A copy inside the
 # container keeps .terraform out of the clone; init needs the registry for the provider.
@@ -133,22 +128,6 @@ token:
     mv "$token.tmp" "$token"
     echo "wrote $token; restart the connector with 'docker compose up -d --force-recreate cloudflared' if it runs"
 
-# The MLflow store's restore test (bin/mlflow-restore-test) through the cpu gate: a snapshot of
-# mlflow.db, opened in a throwaway server, must hold the live server's runs and experiments.
+# Check that a fresh snapshot opens and matches the live server's counts.
 mlflow-restore-test:
-    bin/cmlops gate cpu -- bin/mlflow-restore-test
-
-# Install the restore test as a weekly systemd user timer for this checkout. Safe to rerun;
-# `systemctl --user list-timers cmlops-restore-test.timer` shows the next run.
-restore-timer:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
-    mkdir -p "$dir"
-    printf '%s\n' '[Unit]' 'Description=cmlops: restore test of the MLflow store' '' '[Service]' 'Type=oneshot' \
-      "WorkingDirectory={{ justfile_directory() }}" "ExecStart=$(command -v just) mlflow-restore-test" >"$dir/cmlops-restore-test.service"
-    # Persistent catches a run the host was off for; the gate makes it wait out a timing run.
-    printf '%s\n' '[Unit]' 'Description=Weekly cmlops MLflow restore test' '' '[Timer]' 'OnCalendar=Sun 04:00' \
-      'Persistent=true' 'RandomizedDelaySec=30m' '' '[Install]' 'WantedBy=timers.target' >"$dir/cmlops-restore-test.timer"
-    systemctl --user daemon-reload
-    systemctl --user enable --now cmlops-restore-test.timer
+    bin/mlflow-restore-test

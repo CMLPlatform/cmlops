@@ -11,9 +11,7 @@ extras: []
 github_user: CMLPlatform
 level: minimal
 license: MIT
-project_description: 'The ML stack of a single GPU node at CML: a GPU queue, model
-    serving behind a standard chat-completions HTTP API, one MLflow tracking server,
-    and a Cloudflare tunnel behind Access.'
+project_description: Infrastructure for shared ML work at CML, starting with MLflow and Cloudflare Access.
 project_name: cmlops
 public: true
 site: none

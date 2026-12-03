@@ -26,18 +26,18 @@ CHANGELOG entry for that release links the advisory.
 
 ## Scope
 
-cmlops is the deployment of one GPU node: Compose files, shell scripts and OpenTofu. It
-publishes no package. The services it runs are upstream images, and MLflow has no login of
-its own, so the tunnel's Access policy is its only gate.
+cmlops deploys MLflow and its tunnel through Docker Compose and OpenTofu. It publishes no
+package. MLflow has no login of its own in this deployment. The tunnel validates Access tokens
+before it forwards requests.
 
 In scope:
 
-- The code in this repository: `bin/cmlops`, the Compose files, `infra/` and the tests.
+- The code in this repository: `bin/mlflow-restore-test`, the Compose files, `infra/` and the tests.
 - Anything here that would expose a service past Access, or a token or state file.
 - The CI and release workflows in `.github/workflows`.
 - The pinned images and the OpenTofu provider, when the problem affects this deployment.
 
 Out of scope:
 
-- A problem in MLflow, cloudflared, vLLM or llama.cpp themselves. Report it upstream.
+- A problem in MLflow or cloudflared itself. Report it upstream.
 - Cloudflare's own Access and tunnel service.

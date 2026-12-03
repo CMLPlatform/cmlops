@@ -21,8 +21,6 @@
 .rumdl_cache/
 
 # cmlops
-serve/models/*
-!serve/models/.gitkeep
 *.local.yml
 *.local.yaml
 .terraform/
